@@ -1,0 +1,396 @@
+<title>Sentinel — Architecture &amp; Workflow</title>
+<style>
+  :root {
+    --bg: #0F1216;
+    --surface: #171C22;
+    --surface-2: #1E242C;
+    --border: #2B323C;
+    --text: #E7EAF0;
+    --text-muted: #8B93A5;
+    --accent: #E8A33D;
+    --accent-soft: rgba(232, 163, 61, 0.14);
+    --ok: #5FAD7A;
+    --danger: #D1585A;
+    --info: #6E9BD1;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #F1F3F6;
+      --surface: #FFFFFF;
+      --surface-2: #F7F8FA;
+      --border: #DDE2E8;
+      --text: #1A1F26;
+      --text-muted: #5B6472;
+      --accent: #B97A1E;
+      --accent-soft: rgba(185, 122, 30, 0.12);
+      --ok: #2F8F5B;
+      --danger: #B23B3E;
+      --info: #3E6FA8;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0F1216; --surface: #171C22; --surface-2: #1E242C; --border: #2B323C;
+    --text: #E7EAF0; --text-muted: #8B93A5; --accent: #E8A33D;
+    --accent-soft: rgba(232, 163, 61, 0.14); --ok: #5FAD7A; --danger: #D1585A; --info: #6E9BD1;
+  }
+  :root[data-theme="light"] {
+    --bg: #F1F3F6; --surface: #FFFFFF; --surface-2: #F7F8FA; --border: #DDE2E8;
+    --text: #1A1F26; --text-muted: #5B6472; --accent: #B97A1E;
+    --accent-soft: rgba(185, 122, 30, 0.12); --ok: #2F8F5B; --danger: #B23B3E; --info: #3E6FA8;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    margin: 0;
+    padding: 0 20px 64px;
+  }
+
+  .page {
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 28px 0 20px;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .brand .mark {
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    background: var(--accent-soft);
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+
+  h1 {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 600;
+    margin: 0;
+    text-wrap: balance;
+    letter-spacing: -0.01em;
+  }
+
+  .subtitle {
+    color: var(--text-muted);
+    font-size: 14px;
+    margin: 6px 0 0;
+    max-width: 65ch;
+  }
+
+  .status-pills {
+    display: flex;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+  }
+
+  .pill {
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    background: var(--surface-2);
+    letter-spacing: 0.04em;
+  }
+  .pill.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--border)); }
+
+  section.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-top: 28px;
+    overflow: hidden;
+  }
+
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+
+  .card-head h2 {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+
+  .card-head .desc {
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+
+  .diagram-wrap {
+    overflow-x: auto;
+    padding: 22px;
+  }
+
+  svg { display: block; min-width: 780px; width: 100%; height: auto; }
+
+  .node-box { fill: var(--surface-2); stroke: var(--border); stroke-width: 1.4; }
+  .node-box.agent { stroke: var(--accent); }
+  .node-box.gateway { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.8; }
+  .node-box.resource { stroke: var(--info); }
+  .node-box.resource.exec { stroke: var(--danger); }
+  .node-box.flow { stroke: var(--text-muted); }
+  .node-box.retry { stroke: var(--accent); fill: var(--accent-soft); }
+  .node-box.end { stroke: var(--ok); fill: color-mix(in srgb, var(--ok) 12%, var(--surface-2)); }
+
+  .node-title {
+    font-family: var(--mono);
+    font-size: 13.5px;
+    font-weight: 600;
+    fill: var(--text);
+  }
+  .node-sub {
+    font-family: var(--sans);
+    font-size: 11.5px;
+    fill: var(--text-muted);
+  }
+  .node-mono-sub {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    fill: var(--text-muted);
+  }
+
+  .edge { fill: none; stroke: var(--text-muted); stroke-width: 1.4; }
+  .edge.accent { stroke: var(--accent); }
+  .edge.retry { stroke: var(--accent); stroke-dasharray: 5 4; }
+  .edge.end { stroke: var(--ok); }
+  .edge-label {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    fill: var(--text-muted);
+  }
+  .edge-label.retry { fill: var(--accent); }
+  .edge-label.end { fill: var(--ok); }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    padding: 14px 22px 20px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .legend .item { display: flex; align-items: center; gap: 7px; }
+  .legend .swatch { width: 14px; height: 3px; border-radius: 2px; }
+
+  footer {
+    margin-top: 32px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-family: var(--mono);
+  }
+</style>
+
+<div class="page">
+  <div class="topbar">
+    <div>
+      <div class="brand">
+        <span class="mark">SENTINEL</span>
+        <h1>Architecture &amp; Self-Healing Workflow</h1>
+      </div>
+      <p class="subtitle">Four CrewAI agents, one MCP gateway, and a LangGraph loop that
+        monitors, diagnoses, remediates, and verifies infrastructure health.</p>
+    </div>
+    <div class="status-pills">
+      <span class="pill ok">4 AGENTS</span>
+      <span class="pill">MCP GATEWAY</span>
+      <span class="pill">LANGGRAPH LOOP</span>
+    </div>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Agent hierarchy &amp; MCP gateway</h2>
+      <span class="desc">All system access is routed through one gateway module</span>
+    </div>
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 1040 470" xmlns="http://www.w3.org/2000/svg" role="img"
+           aria-label="Four CrewAI agents connect through the MCP server gateway to system logs, the knowledge base, the SQL database, and simulated command execution.">
+        <defs>
+          <marker id="arrowFlow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--text-muted)"></path>
+          </marker>
+          <marker id="arrowAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+          </marker>
+        </defs>
+
+        <!-- Row 1: Agents -->
+        <g>
+          <rect class="node-box agent" x="20" y="26" width="220" height="86" rx="8"></rect>
+          <text class="node-title" x="130" y="56" text-anchor="middle">MONITOR AGENT</text>
+          <text class="node-sub" x="130" y="76" text-anchor="middle">parses logs &amp; telemetry</text>
+          <text class="node-sub" x="130" y="93" text-anchor="middle">for anomalies</text>
+        </g>
+        <g>
+          <rect class="node-box agent" x="280" y="26" width="220" height="86" rx="8"></rect>
+          <text class="node-title" x="390" y="56" text-anchor="middle">DIAGNOSTICIAN AGENT</text>
+          <text class="node-sub" x="390" y="76" text-anchor="middle">RAG over incident KB</text>
+          <text class="node-sub" x="390" y="93" text-anchor="middle">to find root cause</text>
+        </g>
+        <g>
+          <rect class="node-box agent" x="540" y="26" width="220" height="86" rx="8"></rect>
+          <text class="node-title" x="650" y="56" text-anchor="middle">REMEDIATION AGENT</text>
+          <text class="node-sub" x="650" y="76" text-anchor="middle">proposes + executes</text>
+          <text class="node-sub" x="650" y="93" text-anchor="middle">safety-checked fixes</text>
+        </g>
+        <g>
+          <rect class="node-box agent" x="800" y="26" width="220" height="86" rx="8"></rect>
+          <text class="node-title" x="910" y="56" text-anchor="middle">DATA INTELLIGENCE AGENT</text>
+          <text class="node-sub" x="910" y="76" text-anchor="middle">NL2SQL over servers /</text>
+          <text class="node-sub" x="910" y="93" text-anchor="middle">logs / incidents</text>
+        </g>
+
+        <!-- Converging edges to gateway -->
+        <path class="edge" d="M130,112 C130,170 400,170 520,224" marker-end="url(#arrowFlow)"></path>
+        <path class="edge" d="M390,112 C390,160 460,170 510,224" marker-end="url(#arrowFlow)"></path>
+        <path class="edge" d="M650,112 C650,160 580,170 530,224" marker-end="url(#arrowFlow)"></path>
+        <path class="edge" d="M910,112 C910,170 640,170 520,224" marker-end="url(#arrowFlow)"></path>
+
+        <!-- MCP Gateway -->
+        <rect class="node-box gateway" x="280" y="228" width="480" height="92" rx="10"></rect>
+        <text class="node-title" x="520" y="258" text-anchor="middle">MCP SERVER — GATEWAY</text>
+        <text class="node-mono-sub" x="520" y="278" text-anchor="middle">the only entry point agents use to touch the system</text>
+        <text class="node-mono-sub" x="520" y="296" text-anchor="middle">get_system_logs() · execute_system_command()</text>
+        <text class="node-mono-sub" x="520" y="311" text-anchor="middle">query_knowledge_base() · query_database()</text>
+
+        <!-- Fan-out edges to resources -->
+        <path class="edge" d="M400,320 C400,360 130,360 130,378" marker-end="url(#arrowFlow)"></path>
+        <path class="edge" d="M460,320 C460,355 390,355 390,378" marker-end="url(#arrowFlow)"></path>
+        <path class="edge" d="M580,320 C580,355 650,355 650,378" marker-end="url(#arrowFlow)"></path>
+        <path class="edge" d="M640,320 C640,360 910,360 910,378" marker-end="url(#arrowFlow)"></path>
+
+        <!-- Row 2: Resources -->
+        <g>
+          <rect class="node-box resource" x="20" y="380" width="220" height="76" rx="8"></rect>
+          <text class="node-title" x="130" y="408" text-anchor="middle">SYSTEM LOGS</text>
+          <text class="node-mono-sub" x="130" y="428" text-anchor="middle">SQLite: logs</text>
+        </g>
+        <g>
+          <rect class="node-box resource" x="280" y="380" width="220" height="76" rx="8"></rect>
+          <text class="node-title" x="390" y="402" text-anchor="middle">KNOWLEDGE BASE</text>
+          <text class="node-mono-sub" x="390" y="420" text-anchor="middle">Chroma RAG: incidents.txt</text>
+          <text class="node-mono-sub" x="390" y="434" text-anchor="middle">+ incidents table</text>
+        </g>
+        <g>
+          <rect class="node-box resource" x="540" y="380" width="220" height="76" rx="8"></rect>
+          <text class="node-title" x="650" y="408" text-anchor="middle">SQL DATABASE</text>
+          <text class="node-mono-sub" x="650" y="428" text-anchor="middle">servers · logs · incidents</text>
+        </g>
+        <g>
+          <rect class="node-box resource exec" x="800" y="380" width="220" height="76" rx="8"></rect>
+          <text class="node-title" x="910" y="402" text-anchor="middle">COMMAND EXECUTION</text>
+          <text class="node-mono-sub" x="910" y="420" text-anchor="middle">simulated + safety-checked</text>
+          <text class="node-mono-sub" x="910" y="434" text-anchor="middle">(blocks high-risk under load)</text>
+        </g>
+      </svg>
+    </div>
+    <div class="legend">
+      <span class="item"><span class="swatch" style="background:var(--accent)"></span>agent / gateway boundary</span>
+      <span class="item"><span class="swatch" style="background:var(--info)"></span>read resource</span>
+      <span class="item"><span class="swatch" style="background:var(--danger)"></span>guardrail-checked resource</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>LangGraph self-healing workflow</h2>
+      <span class="desc">Circular loop — retries diagnosis up to twice before ending</span>
+    </div>
+    <div class="diagram-wrap">
+      <svg viewBox="0 0 1040 340" xmlns="http://www.w3.org/2000/svg" role="img"
+           aria-label="Monitor leads to Diagnose, Remediate, then Verify. Verify either ends the workflow or retries by looping back to Diagnose, up to two times.">
+        <defs>
+          <marker id="arrowFlow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--text-muted)"></path>
+          </marker>
+          <marker id="arrowRetry" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"></path>
+          </marker>
+          <marker id="arrowEnd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="var(--ok)"></path>
+          </marker>
+        </defs>
+
+        <!-- Linear chain -->
+        <rect class="node-box flow" x="20" y="50" width="200" height="66" rx="8"></rect>
+        <text class="node-title" x="120" y="88" text-anchor="middle">MONITOR</text>
+
+        <rect class="node-box flow" x="280" y="50" width="200" height="66" rx="8"></rect>
+        <text class="node-title" x="380" y="88" text-anchor="middle">DIAGNOSE</text>
+
+        <rect class="node-box flow" x="540" y="50" width="200" height="66" rx="8"></rect>
+        <text class="node-title" x="640" y="88" text-anchor="middle">REMEDIATE</text>
+
+        <rect class="node-box flow" x="800" y="50" width="200" height="66" rx="8"></rect>
+        <text class="node-title" x="900" y="88" text-anchor="middle">VERIFY</text>
+
+        <path class="edge" d="M220,83 L278,83" marker-end="url(#arrowFlow2)"></path>
+        <path class="edge" d="M480,83 L538,83" marker-end="url(#arrowFlow2)"></path>
+        <path class="edge" d="M740,83 L798,83" marker-end="url(#arrowFlow2)"></path>
+
+        <!-- Verify -> End -->
+        <path class="edge end" d="M965,116 C990,150 990,180 950,196" marker-end="url(#arrowEnd)"></path>
+        <text class="edge-label end" x="1000" y="145">verified</text>
+        <text class="edge-label end" x="1000" y="158">OR retry&#8805;2</text>
+        <rect class="node-box end" x="840" y="198" width="160" height="56" rx="28"></rect>
+        <text class="node-title" x="920" y="232" text-anchor="middle">END</text>
+
+        <!-- Verify -> Retry -->
+        <path class="edge retry" d="M860,116 C840,150 820,170 790,196" marker-end="url(#arrowRetry)"></path>
+        <text class="edge-label retry" x="700" y="150">NOT verified</text>
+        <text class="edge-label retry" x="700" y="163">AND retry&lt;2</text>
+
+        <rect class="node-box retry" x="620" y="198" width="180" height="56" rx="8"></rect>
+        <text class="node-title" x="710" y="232" text-anchor="middle">RETRY (retry += 1)</text>
+
+        <!-- Retry -> Diagnose (loop back) -->
+        <path class="edge retry" d="M620,226 L470,226 L380,226 L380,118" marker-end="url(#arrowRetry)"></path>
+        <text class="edge-label retry" x="470" y="216" text-anchor="middle">loop back to Diagnose</text>
+      </svg>
+    </div>
+    <div class="legend">
+      <span class="item"><span class="swatch" style="background:var(--text-muted)"></span>sequential step</span>
+      <span class="item"><span class="swatch" style="background:var(--accent)"></span>retry loop (dashed)</span>
+      <span class="item"><span class="swatch" style="background:var(--ok)"></span>terminates workflow</span>
+    </div>
+  </section>
+
+  <footer>graph/sentinel_graph.py · agents/*.py · mcp_server/server.py</footer>
+</div>

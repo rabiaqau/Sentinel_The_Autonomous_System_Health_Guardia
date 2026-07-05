@@ -1,0 +1,5 @@
+Auth-Service failures often occur due to database connection spikes or memory saturation during peak load.
+
+High ERROR clusters in short time windows usually indicate cascading failure in authentication pipeline.
+
+WARN logs preceding ERROR spikes often indicate resource exhaustion.

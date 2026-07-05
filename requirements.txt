@@ -1,0 +1,28 @@
+# AI Agent Framework
+crewai
+
+# Workflow
+langgraph
+
+# LLM
+langchain
+langchain-openai
+
+# Environment
+python-dotenv
+
+# Database
+sqlalchemy
+pandas
+
+# Observability
+langsmith
+
+# Vector Database
+chromadb
+
+# Embeddings
+tiktoken
+
+# PDF Support (for RAG)
+pypdf
